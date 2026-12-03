@@ -30,6 +30,27 @@ export const WEEKLY_TRACKS = [
   },
 ] as const;
 export type WeeklyTrackId = (typeof WEEKLY_TRACKS)[number]["id"];
+export const PARENT_GUIDES: Partial<Record<WeeklyTrackId, { title: string; url: string }>> = {
+  "junior-parent-orientation": {
+    title: "Mi familia study guide",
+    url: "https://myaimarketing.worker-bee.app/practice/weekly/study-guide.html",
+  },
+  "homeschool-spanish": {
+    title: "Five vowel sounds study guide",
+    url: "https://myaimarketing.worker-bee.app/practice/weekly/spanish-lesson-01-five-vowel-sounds.html",
+  },
+};
+
+export function trackParentGuide(
+  event: "junior_guide_request_accepted" | "junior_guide_open_clicked",
+  trackId: WeeklyTrackId,
+) {
+  const { gtag } = window as Window & {
+    gtag?: (command: "event", name: string, fields: { guide_series: string }) => void;
+  };
+  gtag?.("event", event, { guide_series: trackId });
+}
+
 export type WeeklyAvailability = { siteKey: string; tracks: WeeklyTrackId[] };
 const record = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);

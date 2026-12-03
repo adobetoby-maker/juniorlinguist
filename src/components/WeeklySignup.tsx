@@ -6,7 +6,9 @@ import {
   WEEKLY_PRIVACY,
   WEEKLY_TRACKS,
   PARENT_COPY,
+  PARENT_GUIDES,
   PARENT_TRACKS,
+  trackParentGuide,
   weeklyAvailability,
   weeklyRequest,
   weeklyRequestAccepted,
@@ -193,7 +195,15 @@ export default function WeeklySignup({
     let body;
     try {
       body = weeklyRequest(
-        { email, trackId, adult, consent, token, requestId, website },
+        {
+          email,
+          trackId,
+          adult: directDownload ? consent : adult,
+          consent,
+          token,
+          requestId,
+          website,
+        },
         availability,
         directDownload,
       );
@@ -220,8 +230,12 @@ export default function WeeklySignup({
       });
       const value: unknown = await response.json();
       if (controller.signal.aborted || !mounted.current) return;
-      if (weeklyRequestAccepted(response.status, value)) setReceived(true);
-      else
+      if (weeklyRequestAccepted(response.status, value)) {
+        setReceived(true);
+        if (directDownload) {
+          trackParentGuide("junior_guide_request_accepted", body.trackId);
+        }
+      } else {
         setError(
           response.status === 429
             ? "Please wait a little before trying again."
@@ -229,6 +243,7 @@ export default function WeeklySignup({
               ? "Weekly lessons are unavailable right now. Please try again later."
               : "The request could not be confirmed. Check the form and try again.",
         );
+      }
     } catch {
       if (mounted.current && sendController.current === controller)
         setError("The request could not be confirmed. Please try again.");
@@ -249,6 +264,7 @@ export default function WeeklySignup({
         PARENT_TRACKS.some((id) => id === track.id),
       )
     : WEEKLY_TRACKS;
+  const guide = directDownload && trackId ? PARENT_GUIDES[trackId] : undefined;
   return (
     <section
       id={directDownload ? "family-study-guide" : "weekly-lessons"}
@@ -280,7 +296,7 @@ export default function WeeklySignup({
         </h2>
         <p>
           {directDownload
-            ? "Choose a parent or homeschool series. We’ll email your first lesson and a colorful, print-ready study guide, then send one useful lesson each week."
+            ? "Choose a family or homeschool guide and open it as soon as your request is accepted. You’ll also request the matching weekly practice emails."
             : "Choose one series for a useful lesson and its learning companion. Your free practice and downloads stay separate from email signup."}
         </p>
         {directDownload && (
@@ -295,14 +311,24 @@ export default function WeeklySignup({
           <div role="status" className="weekly-received">
             <h3 style={displayFont}>
               {directDownload
-                ? "Your lesson request is in."
+                ? "Your guide is ready."
                 : "Request received."}
             </h3>
             <p>
               {directDownload
-                ? "If this address is eligible, your selected series is queued. Look for an email with your first lesson and a print-ready study guide. Future lessons arrive weekly; an existing series keeps its place."
+                ? "Open the guide now to practice or print it. Eligible addresses also receive the first lesson by email. If you’ve already started a series, you’ll keep your place."
                 : "If this address is eligible, a confirmation email will arrive. Weekly lessons start only after you confirm the invitation."}
             </p>
+            {guide && trackId && (
+              <a
+                className="weekly-submit weekly-guide-link"
+                href={guide.url}
+                onClick={() => trackParentGuide("junior_guide_open_clicked", trackId)}
+              >
+                Open {guide.title}
+                <ArrowRight size={16} aria-hidden="true" />
+              </a>
+            )}
             <p>You can change preferences or unsubscribe at any time.</p>
           </div>
         ) : checking ? (
@@ -345,7 +371,7 @@ export default function WeeklySignup({
               }}
             />
             <fieldset disabled={busy}>
-              <legend>Choose one weekly series</legend>
+              <legend>{directDownload ? "Choose your guide and weekly series" : "Choose one weekly series"}</legend>
               <div className="weekly-track-options">
                 {tracks.map((track) => {
                   const available = availability.tracks.includes(track.id);
@@ -380,16 +406,18 @@ export default function WeeklySignup({
                 })}
               </div>
             </fieldset>
-            <label className="weekly-checkbox">
-              <input
-                type="checkbox"
-                required
-                checked={adult}
-                disabled={busy}
-                onChange={(event) => setAdult(event.target.checked)}
-              />
-              <span>I am an adult parent, educator, or learner.</span>
-            </label>
+            {!directDownload && (
+              <label className="weekly-checkbox">
+                <input
+                  type="checkbox"
+                  required
+                  checked={adult}
+                  disabled={busy}
+                  onChange={(event) => setAdult(event.target.checked)}
+                />
+                <span>I am an adult parent, educator, or learner.</span>
+              </label>
+            )}
             <label className="weekly-checkbox">
               <input
                 type="checkbox"
@@ -452,7 +480,7 @@ export default function WeeklySignup({
                 busy ||
                 !email.trim() ||
                 !trackId ||
-                !adult ||
+                (!directDownload && !adult) ||
                 !consent ||
                 !token
               }
@@ -462,7 +490,7 @@ export default function WeeklySignup({
                   ? "Requesting your guide…"
                   : "Requesting invitation…"
                 : directDownload
-                  ? "Send my guide and weekly lessons"
+                  ? "Get my guide and weekly lessons"
                   : "Request the weekly invitation"}
               <ArrowRight size={16} aria-hidden="true" />
             </button>

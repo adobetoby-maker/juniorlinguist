@@ -43,6 +43,9 @@ export default function Nav() {
           <a href="/#homeschool" className="text-sm font-semibold transition-opacity hover:opacity-70" style={{ ...sansFont, color: '#71717A' }}>
             Homeschool
           </a>
+          <Link to="/free-downloads" className="text-sm font-bold transition-opacity hover:opacity-70" style={{ ...sansFont, color: PURPLE }}>
+            Free Downloads
+          </Link>
           <Link to="/about" className="text-sm font-semibold transition-opacity hover:opacity-70" style={{ ...sansFont, color: '#71717A' }}>
             About
           </Link>
@@ -72,6 +75,7 @@ export default function Nav() {
         <div className="md:hidden flex flex-col gap-0 px-6 pb-6" style={{ borderTop: '1px solid rgba(124,58,237,0.1)', backgroundColor: 'rgba(253,252,249,0.97)' }}>
           <a href="/#modules" className="py-3.5 text-base font-semibold" style={{ ...sansFont, color: '#71717A', borderBottom: '1px solid rgba(0,0,0,0.05)' }} onClick={closeMobile}>Topics</a>
           <a href="/#homeschool" className="py-3.5 text-base font-semibold" style={{ ...sansFont, color: '#71717A', borderBottom: '1px solid rgba(0,0,0,0.05)' }} onClick={closeMobile}>Homeschool</a>
+          <Link to="/free-downloads" className="py-3.5 text-base font-bold" style={{ ...sansFont, color: PURPLE, borderBottom: '1px solid rgba(0,0,0,0.05)' }} onClick={closeMobile}>Free Downloads</Link>
           <Link to="/about" className="py-3.5 text-base font-semibold" style={{ ...sansFont, color: '#71717A', borderBottom: '1px solid rgba(0,0,0,0.05)' }} onClick={closeMobile}>About</Link>
           <Link to="/learn" className="mt-5 py-3.5 rounded-full font-bold text-base text-center" style={{ ...sansFont, backgroundColor: PURPLE, color: '#fff' }} onClick={closeMobile}>
             Start Learning →
