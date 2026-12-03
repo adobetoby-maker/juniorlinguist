@@ -166,6 +166,13 @@ export default function Home() {
               >
                 See All Topics ↓
               </a>
+              <Link
+                to="/free-downloads"
+                className="px-8 py-4 rounded-full font-bold text-base transition-opacity hover:opacity-90"
+                style={{ ...sansFont, color: PURPLE, border: '2px solid rgba(124,58,237,0.25)' }}
+              >
+                Get a Free Study Guide →
+              </Link>
             </div>
           </FadeIn>
         </div>

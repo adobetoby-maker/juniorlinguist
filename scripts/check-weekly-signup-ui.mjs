@@ -22,7 +22,9 @@ async function scenario({name,path='/free-downloads',width=1440,availability=rea
  const posts=[];let index=0
  const context=await browser.newContext({viewport:{width,height:1100}})
  await context.addInitScript(()=>{
-  window.__weeklyProof={renders:[],resets:0,removed:0,options:null,tokenN:0}
+  window.__weeklyProof={renders:[],resets:0,removed:0,options:null,tokenN:0,events:[]}
+  window.dataLayer=[]
+  window.dataLayer.push=(command)=>window.__weeklyProof.events.push(Array.from(command))
   const widgets=new Map()
   window.turnstile={
    render(element,options){const id='mock-'+widgets.size;widgets.set(id,options);window.__weeklyProof.options=options;window.__weeklyProof.renders.push({action:options.action,cData:options.cData});element.textContent='LOCAL VERIFICATION FIXTURE';setTimeout(()=>options.callback('synthetic-token-'+(++window.__weeklyProof.tokenN)),0);return id},
@@ -43,16 +45,15 @@ async function scenario({name,path='/free-downloads',width=1440,availability=rea
   report.externalRequestsBlocked.push(url);return route.abort()
  })
  const page=await context.newPage();page.on('pageerror',error=>report.errors.push(error.message))
- await page.goto(origin+path);await page.locator('.weekly-signup').waitFor()
+ await page.goto(origin+path);await page.locator('.weekly-signup').first().waitFor()
  await page.waitForFunction(()=>!document.body.textContent.includes('Checking weekly lesson availability'))
  return {page,posts,context,name,width}
 }
 async function complete(page,track=0){
  await page.getByLabel('Your adult email',{exact:true}).fill('adult@example.invalid')
  await page.locator('.weekly-track input').nth(track).check()
- await page.getByRole('checkbox',{name:'I am an adult parent, educator, or learner.'}).check()
  await page.getByRole('checkbox',{name:parentCopy}).check()
- await assert.doesNotReject(()=>page.getByRole('button',{name:'Send my guide and weekly lessons'}).waitFor())
+ await assert.doesNotReject(()=>page.getByRole('button',{name:'Get my guide and weekly lessons'}).waitFor())
  await page.waitForFunction(()=>!document.querySelector('.weekly-submit').disabled)
 }
 async function finish(s,details={}){
@@ -73,6 +74,7 @@ try{
  }
  for(const width of [1440,1024,768,390]){
   const s=await scenario({name:'ready-layout',width});const p=s.page
+  assert.equal(await p.locator('.weekly-checkbox input').count(),1)
   assert.equal(await p.locator('.weekly-checkbox input:checked').count(),0)
   assert.equal(await p.locator('.weekly-track input:checked').count(),0)
   assert.equal(await p.locator('input[name="name"],input[name="childName"]').count(),0)
@@ -84,19 +86,27 @@ try{
  for(let track=0;track<2;track++){
   const s=await scenario({name:'request-track-'+ids[track]});await complete(s.page,track)
   await s.page.locator('.weekly-signup form').evaluate(form=>{form.requestSubmit();form.requestSubmit()})
-  await s.page.getByRole('heading',{name:'Your lesson request is in.',exact:true}).waitFor()
+  await s.page.getByRole('heading',{name:'Your guide is ready.',exact:true}).waitFor()
   assert.equal(s.posts.length,1);assert.equal(s.posts[0].trackId,ids[track])
   assert.deepEqual(Object.keys(s.posts[0]).sort(),['action','adult','email','policyVersion','requestId','trackId','turnstileToken','website','weeklyConsent'].sort())
   const proof=await s.page.evaluate(()=>window.__weeklyProof)
   assert.equal(proof.renders.at(-1).action,'weekly_signup');assert.equal(proof.renders.at(-1).cData,s.posts[0].requestId)
-  assert.match(await s.page.locator('.weekly-received').innerText(),/selected series is queued/);assert.equal(s.posts[0].policyVersion,'weekly-parent-download-v2')
+  const link=s.page.locator('.weekly-guide-link')
+  assert.equal(await link.getAttribute('href'),endpoint.replace('/api/weekly-subscriptions','/practice/weekly/')+['study-guide','spanish-lesson-01-five-vowel-sounds'][track]+'.html')
+  assert.equal(s.posts[0].policyVersion,'weekly-parent-download-v2')
+  assert.equal(s.posts[0].adult,true);assert.equal(s.posts[0].weeklyConsent,true)
+  assert.equal(proof.events.filter(([command,event])=>command==='event'&&event==='junior_guide_request_accepted').length,1)
+  await s.page.evaluate(()=>document.querySelector('.weekly-guide-link').addEventListener('click',e=>e.preventDefault(),{once:true}))
+  await link.click()
+  const events=await s.page.evaluate(()=>window.__weeklyProof.events.filter(([command])=>command==='event'))
+  assert.deepEqual(events,[['event','junior_guide_request_accepted',{guide_series:ids[track]}],['event','junior_guide_open_clicked',{guide_series:ids[track]}]])
   await finish(s,{singleSubmissionDespiteDoubleSubmit:true,explicitParentPermission:true})
  }
  {
   const s=await scenario({name:'network-retry',responses:['network',202]});await complete(s.page)
   await s.page.locator('.weekly-submit').click();await s.page.getByRole('alert').waitFor()
   await s.page.waitForFunction(()=>!document.querySelector('.weekly-submit').disabled)
-  await s.page.locator('.weekly-submit').click();await s.page.getByRole('heading',{name:'Your lesson request is in.',exact:true}).waitFor()
+  await s.page.locator('.weekly-submit').click();await s.page.getByRole('heading',{name:'Your guide is ready.',exact:true}).waitFor()
   assert.equal(s.posts.length,2);assert.equal(s.posts[0].requestId,s.posts[1].requestId);assert.notEqual(s.posts[0].turnstileToken,s.posts[1].turnstileToken)
   await finish(s,{sameRequestIdFreshToken:true})
  }
@@ -105,19 +115,27 @@ try{
   await s.page.locator('.weekly-submit').click();await s.page.getByRole('alert').waitFor()
   await s.page.getByLabel('Your adult email',{exact:true}).fill('another-adult@example.invalid')
   await s.page.waitForFunction(()=>!document.querySelector('.weekly-submit').disabled)
-  await s.page.locator('.weekly-submit').click();await s.page.getByRole('heading',{name:'Your lesson request is in.',exact:true}).waitFor()
+  await s.page.locator('.weekly-submit').click();await s.page.getByRole('heading',{name:'Your guide is ready.',exact:true}).waitFor()
   assert.notEqual(s.posts[0].requestId,s.posts[1].requestId)
   await finish(s,{newRequestIdAfterEmailChanged:true})
  }
  for(const status of [200,403,429,503]){
   const s=await scenario({name:'reject-'+status,responses:[status]});await complete(s.page)
   await s.page.locator('.weekly-submit').click();await s.page.getByRole('alert').waitFor()
-  assert.equal(await s.page.getByRole('heading',{name:'Your lesson request is in.',exact:true}).count(),0)
+  assert.equal(await s.page.getByRole('heading',{name:'Your guide is ready.',exact:true}).count(),0)
+  assert.equal(await s.page.locator('.weekly-guide-link').count(),0)
   await finish(s,{noFalseReceipt:true})
  }
  {
   const value=ready();value.tracks[1].available=false
   const s=await scenario({name:'track-not-ready',availability:value});assert.equal(await s.page.locator('.weekly-signup form').count(),0);await finish(s,{incompleteParentSeriesHidden:true})
+ }
+ {
+  const s=await scenario({name:'mobile-home-link',path:'/',width:390})
+  await s.page.getByRole('link',{name:'Get a Free Study Guide →',exact:true}).click()
+  await s.page.waitForURL('**/free-downloads')
+  await s.page.getByRole('heading',{name:'Free Spanish study guides',exact:true}).waitFor()
+  await finish(s,{reachableFromMobileHomepage:true})
  }
  {
   const s=await scenario({name:'legacy-optional-invitation',path:'/'})
